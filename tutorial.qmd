@@ -1,7 +1,9 @@
 ---
 title: "Using Pull Requests When You Work Alone"
 description: "A small, reproducible branch-to-merge workflow using a D&D challenge-rating plot."
+author: "Andrew Givens"
 date: 2026-10-16
+date-modified: 2026-11-30
 ---
 
 ## Why use a pull request when working alone?
@@ -24,7 +26,22 @@ git switch -c add-cr-plot
 
 The first two commands download the repository and enter its directory. `git switch main` selects the main branch, and `git pull` brings it up to date with GitHub. The last command creates and switches to a new branch named `add-cr-plot`. A branch gives this one change its own workspace; the main branch stays as it was while we work.
 
-Choose a name that describes the change. Names such as `add-cr-plot` or `fix-missing-values` make it easier to recognize what a branch is for later. GitHub's [guide to branches](https://docs.github.com/en/get-started/using-github/github-flow) explains how branches fit into a typical workflow.
+Choose a name that describes the change. Names such as `add-cr-plot` or `fix-missing-values` make it easier to recognize what a branch is for later. GitHub's [documentation on branches](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches) covers what a branch is, and its [GitHub flow guide](https://docs.github.com/en/get-started/using-github/github-flow) shows how branches fit into a typical workflow.
+
+### Check which branch you are on
+
+Before you start editing, confirm that you are actually on the new branch:
+
+```bash
+git branch
+```
+
+The current branch is marked with an asterisk (`* add-cr-plot`). `git status` also shows it on its first line (`On branch add-cr-plot`). It is worth making this check a habit, because the most common branch mix-up is simply doing your work on `main` by accident.
+
+Two other situations come up often:
+
+- **You run `git switch -c add-cr-plot` a second time.** Nothing is lost; Git stops with an error saying the branch already exists. To move to the existing branch, drop the `-c`: `git switch add-cr-plot`.
+- **You try to switch branches with uncommitted changes.** If the changes don't conflict with the other branch, Git carries them along with you, which can make it look as though your edits "followed" you to the wrong branch. If they would be overwritten, Git refuses to switch. Either way, the safest move is to commit your work first (or set it aside temporarily with `git stash`, then bring it back later with `git stash pop`).
 
 ## Make a small, checkable change
 
@@ -45,11 +62,13 @@ monsters = pd.DataFrame(
 )
 
 counts = monsters.groupby("cr")["monster"].count().sort_index()
+labels = [f"{cr:g}" for cr in counts.index]  # 2.0 -> "2", 0.25 -> "0.25"
 
 fig, ax = plt.subplots(figsize=(7, 4))
-ax.bar(counts.index.astype(str), counts.values, color="steelblue")
+ax.bar(labels, counts.values, color="steelblue")
 ax.set(title="Monsters by Challenge Rating", xlabel="Challenge rating",
        ylabel="Number of monsters")
+ax.set_yticks(range(counts.max() + 1))  # whole-number counts only
 fig.tight_layout()
 fig.savefig("cr_by_rating.png", dpi=150)
 plt.show()
@@ -62,7 +81,11 @@ python -m pip install pandas matplotlib
 python plot_cr.py
 ```
 
-The script creates `cr_by_rating.png`. In this small example, three monsters have CR 0.25 and two have CR 0.5, so those bars are taller than the others. Before committing, open the image and make sure the labels and counts look sensible. If you adapt this for a CSV, keep the data file in the project or give readers a clear source and download step; otherwise they cannot reproduce the plot. This tiny in-script example keeps the tutorial runnable on its own.
+The script creates `cr_by_rating.png`. It should look like this:
+
+![Expected output of `plot_cr.py`](images/cr_by_rating.png){fig-alt="Bar chart of monster counts by challenge rating: CR 0.25 has 3, CR 0.5 has 2, and CRs 2, 3, and 5 each have 1."}
+
+Three monsters have CR 0.25 and two have CR 0.5, so those bars are taller than the others. Before committing, open your image and compare it with the one above. This first check is about the *output*: does the plot look right? If you adapt this for a CSV, keep the data file in the project or give readers a clear source and download step; otherwise they cannot reproduce the plot. This tiny in-script example keeps the tutorial runnable on its own.
 
 ## Commit and push the branch
 
@@ -81,7 +104,18 @@ git push -u origin add-cr-plot
 
 On GitHub, open the repository and choose **Compare & pull request** for `add-cr-plot`. Set the base branch to `main` and the compare branch to `add-cr-plot`. Give the pull request a title and a short note explaining the plot. A pull request proposes merging one branch into another; it does not merge the change until you choose to do so.
 
-Read the **Files changed** tab as if you were reviewing someone else's work. Does the code count the intended column? Is the plot labeled? Does the generated PNG show the expected result? GitHub can display image changes in a pull request, so including the plot makes the output part of the review. The [GitHub pull request documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests) walks through creating and reviewing one.
+Read the **Files changed** tab as if you were reviewing someone else's work. GitHub can display image changes in a pull request, so the plot is part of the review alongside the code. The [GitHub pull request documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests) walks through creating and reviewing one.
+
+### What does the pull request catch that the first check didn't?
+
+When you opened the PNG earlier, you were checking whether the *plot* looked right. The pull request asks a different question: is *this change*, exactly as committed, what I meant to add to `main`? The **Files changed** tab shows the full diff between your branch and `main`, so it catches problems that never show up in the picture:
+
+- **Files you didn't mean to commit**, such as a scratch notebook, a large data file, or a `__pycache__` folder that slipped in with `git add`.
+- **Files you forgot to commit.** If the PNG looked fine on your computer but you never added it, it will be missing from the diff.
+- **Leftover edits** like debugging `print()` calls, commented-out code, or an unrelated change you made to another file while you were working.
+- **Changes on a different branch than you intended.** If the diff is empty, or full of things you don't recognize, the work probably happened on the wrong branch (see "Check which branch you are on" above).
+
+In short, the first check confirms that the code *works*; the pull request confirms that the commit is *clean*.
 
 This pause is useful even when you are the only contributor. It separates “I wrote this” from “I checked this,” and leaves a visible history of the decision. If you spot an issue, edit the script on the same branch, run it again, and commit and push the fix. The open pull request updates automatically.
 
@@ -97,4 +131,19 @@ git branch -d add-cr-plot
 
 The merge brings the reviewed change into `main`; pulling downloads that updated branch to your computer. Deleting the local branch is optional cleanup. GitHub may also offer to delete the remote branch after the merge.
 
-For your next small analysis change, try the same sequence: create a branch, make one focused edit, inspect the result, open a pull request, and merge only after your review. You can use this workflow on a solo project or a class lab. The goal is not to add ceremony to every line of code; it is to make meaningful changes easier to check and easier to understand later.
+### Try it on your own project
+
+Pick a project you're already working on, such as a class lab or a personal analysis, and choose one small change you have been meaning to make. For example:
+
+- add one new plot, or
+- clean up one messy column (fix its name, drop missing values, or convert it to the right type).
+
+Then run through the sequence from this tutorial:
+
+1. `git switch main`, `git pull`, then `git switch -c` with a descriptive branch name.
+2. Run `git branch` to confirm you're on the new branch.
+3. Make the one change and check the output.
+4. Commit, push, and open a pull request.
+5. Read **Files changed** for stray files or leftover edits, then merge.
+
+Keep the change small enough that you can review the whole diff in a minute or two. The goal is not to add ceremony to every line of code; it is to make meaningful changes easier to check and easier to understand later.
